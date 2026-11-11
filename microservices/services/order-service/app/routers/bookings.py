@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, func, or_, select
@@ -15,10 +16,12 @@ from app.clients.iam import fetch_public_profiles
 from app.constants import (
     ALL_ROLES,
     API_PREFIX,
+    DAYS_PER_PRICE_MONTH,
     EVENT_BOOKING_CREATED,
     EVENT_BOOKING_UPDATED,
     RENTAL_TYPE_SHARED_ROOM,
 )
+from app.config import settings
 from app.database import get_db
 from app.events import publish_booking_event
 from app.models import Booking, BookingStatus
@@ -49,12 +52,18 @@ def _error(code: int, detail: str) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
 
 
+def today() -> date:
+    """Today's date in the configured zone."""
+    return datetime.now(ZoneInfo(settings.timezone)).date()
+
+
 def _resident_apartment_ids(user_id: int):
-    """Subquery: apartments where the user currently has a confirmed booking."""
+    """Subquery: apartments where the user lives now (a confirmed booking that has started and not ended)."""
     return select(Booking.apartment_listing_id).where(
         Booking.user_id == user_id,
         Booking.status == BookingStatus.confirmed,
-        Booking.end_date >= date.today(),
+        Booking.start_date <= today(),
+        Booking.end_date >= today(),
     )
 
 
@@ -71,7 +80,7 @@ async def _confirmed_count(db: AsyncSession, listing_id: uuid.UUID) -> int:
         select(func.count()).select_from(Booking).where(
             Booking.listing_id == listing_id,
             Booking.status == BookingStatus.confirmed,
-            Booking.end_date >= date.today(),
+            Booking.end_date >= today(),
         )
     )
     return result.scalar_one()
@@ -85,7 +94,8 @@ async def _approver_ids(db: AsyncSession, booking: Booking) -> list[int]:
             select(Booking.user_id).where(
                 Booking.apartment_listing_id == booking.apartment_listing_id,
                 Booking.status == BookingStatus.confirmed,
-                Booking.end_date >= date.today(),
+                Booking.start_date <= today(),
+                Booking.end_date >= today(),
             )
         )
         ids.update(residents.scalars())
@@ -172,8 +182,10 @@ async def create_booking(
     user_id = user.id
     if payload.start_date >= payload.end_date:
         raise _error(status.HTTP_400_BAD_REQUEST, "End date must be after the start date.")
-    if payload.start_date < date.today():
+    if payload.start_date < today():
         raise _error(status.HTTP_400_BAD_REQUEST, "Start date cannot be in the past.")
+    if (payload.end_date - payload.start_date).days > settings.max_booking_days:
+        raise _error(status.HTTP_400_BAD_REQUEST, f"A booking cannot be longer than {settings.max_booking_days} days.")
 
     try:
         listing = await fetch_booking_info(payload.listing_id)
@@ -198,6 +210,15 @@ async def create_booking(
         Booking.start_date < payload.end_date,
         Booking.end_date > payload.start_date,
     )
+    pending_count = (
+        await db.execute(
+            select(func.count()).select_from(Booking).where(
+                Booking.user_id == user_id, Booking.status == BookingStatus.pending
+            )
+        )
+    ).scalar_one()
+    if pending_count >= settings.max_pending_bookings_per_user:
+        raise _error(status.HTTP_429_TOO_MANY_REQUESTS, "Too many pending booking requests. Wait for answers first.")
     already_requested = await db.execute(select(Booking.id).where(overlapping, Booking.user_id == user_id).limit(1))
     if already_requested.first():
         raise _error(status.HTTP_409_CONFLICT, "You already have a booking for these dates.")
@@ -206,8 +227,7 @@ async def create_booking(
         raise _error(status.HTTP_409_CONFLICT, "The listing is fully booked for the selected dates.")
 
     nights = (payload.end_date - payload.start_date).days
-    # Student housing rental prices are monthly. Prorate by 30-day calendar:
-    total_price = round(nights * (listing.price / 30.0), 2)
+    total_price = round(nights * (listing.price / DAYS_PER_PRICE_MONTH), 2)
     booking = Booking(
         listing_id=payload.listing_id,
         apartment_listing_id=apartment_id,

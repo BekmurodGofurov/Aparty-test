@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.clients.catalog import CatalogUnavailableError  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.routers.bookings import today  # noqa: E402
 from app.schemas import ListingBookingInfo, PublicProfile  # noqa: E402
 
 OWNER_ID = 10
@@ -57,7 +58,19 @@ def auth_headers(user_id: int, role: str | None = "student") -> dict[str, str]:
 
 
 def in_days(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
+    return (today() + timedelta(days=days)).isoformat()
+
+
+_engine = None
+
+
+async def start_today(booking_id: str) -> None:
+    """Move a booking's start to today. A booking cannot be created in the past, so this is how a test
+    makes someone a current resident (a confirmed booking that has already started)."""
+    async with _engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE bookings SET start_date = :day WHERE id = :id"), {"day": today(), "id": uuid.UUID(booking_id)}
+        )
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -66,6 +79,8 @@ async def engine():
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
+    global _engine
+    _engine = test_engine
     yield test_engine
     await test_engine.dispose()
 

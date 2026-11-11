@@ -6,3 +6,4 @@ pydantic-settings>=2.0.0
 aio-pika>=9.0.0
 pyjwt>=2.8.0
 httpx>=0.24.0
+tzdata>=2024.1

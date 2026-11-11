@@ -6,8 +6,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from urllib.parse import urlsplit
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.constants import ALLOWED_PICTURE_SCHEMES, MAX_PICTURE_URL_LENGTH
 from app.models import UserRole
 
 
@@ -36,18 +39,19 @@ class RoleSelectRequest(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    """Profile fields a user may edit. The phone number comes from Telegram and cannot be changed.
-
-    English field names are canonical. Uzbek aliases are accepted because the
-    current React profile screens submit those keys.
-    """
+    """Profile fields a user may edit. The phone number comes from Telegram and cannot be changed."""
 
     full_name: Optional[str] = Field(None, min_length=2, max_length=100)
     university: Optional[str] = Field(None, max_length=100)
-    profile_picture_url: Optional[str] = None
-    ism: Optional[str] = Field(None, min_length=2, max_length=100)
-    universitet: Optional[str] = Field(None, max_length=100)
-    rasm_url: Optional[str] = None
+    profile_picture_url: Optional[str] = Field(None, max_length=MAX_PICTURE_URL_LENGTH)
+
+    @field_validator("profile_picture_url")
+    @classmethod
+    def _picture_is_web_link(cls, value: Optional[str]) -> Optional[str]:
+        # An empty value clears the picture; anything else must be an http(s) link.
+        if value and urlsplit(value.strip()).scheme not in ALLOWED_PICTURE_SCHEMES:
+            raise ValueError("profile_picture_url must be an http(s) link.")
+        return value
 
 
 # ── Response schemas ──────────────────────────────────────────────────────────

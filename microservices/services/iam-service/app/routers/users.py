@@ -39,20 +39,13 @@ async def update_current_user(
 
     data = payload.model_dump(exclude_unset=True)
 
-    # Update full_name if provided and non-empty
-    full_name_val = data.get("full_name") if "full_name" in data else data.get("ism")
-    if full_name_val is not None and full_name_val.strip():
-        current_user.full_name = full_name_val.strip()
-
-    # Update university (allows clearing with empty string or null)
-    if "university" in data or "universitet" in data:
-        univ_val = data.get("university") if "university" in data else data.get("universitet")
-        current_user.university = univ_val.strip() if (univ_val and univ_val.strip()) else None
-
-    # Update profile_picture_url (allows clearing with empty string or null)
-    if "profile_picture_url" in data or "rasm_url" in data:
-        pic_val = data.get("profile_picture_url") if "profile_picture_url" in data else data.get("rasm_url")
-        current_user.profile_picture_url = pic_val.strip() if (pic_val and pic_val.strip()) else None
+    if data.get("full_name") and data["full_name"].strip():
+        current_user.full_name = data["full_name"].strip()
+    # University and picture can be cleared with an empty value or null.
+    if "university" in data:
+        current_user.university = (data["university"] or "").strip() or None
+    if "profile_picture_url" in data:
+        current_user.profile_picture_url = (data["profile_picture_url"] or "").strip() or None
 
     await db.commit()
     await db.refresh(current_user)

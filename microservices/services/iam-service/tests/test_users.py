@@ -15,10 +15,10 @@ async def test_me_returns_profile(client, create_user):
     assert response.json()["full_name"] == "Aziz Karimov"
 
 
-async def test_update_profile_supports_english_and_uzbek_keys(client, create_user):
+async def test_update_profile(client, create_user):
     await create_user(1)
     response = await client.put(
-        "/api/v1/users/me", json={"ism": "Yangi Ism", "university": "Sharda"}, headers=auth_headers(1)
+        "/api/v1/users/me", json={"full_name": "Yangi Ism", "university": "Sharda"}, headers=auth_headers(1)
     )
     assert response.status_code == 200
     assert response.json()["full_name"] == "Yangi Ism"
@@ -28,7 +28,7 @@ async def test_update_profile_supports_english_and_uzbek_keys(client, create_use
 async def test_phone_cannot_be_changed(client, create_user):
     user = await create_user(1)
     response = await client.put(
-        "/api/v1/users/me", json={"phone": "+998911111111", "telefon": "+998922222222"}, headers=auth_headers(1)
+        "/api/v1/users/me", json={"phone": "+998911111111"}, headers=auth_headers(1)
     )
     assert response.status_code == 200
     assert response.json()["phone"] == user.phone
@@ -86,3 +86,15 @@ async def test_public_profiles_validate_ids(client):
     too_many = ",".join(str(i) for i in range(1, 102))
     assert (await client.get("/api/v1/users/public", params={"ids": too_many})).status_code == 422
     assert (await client.get("/api/v1/users/public")).status_code == 422
+
+
+async def test_profile_picture_must_be_a_web_link(client, create_user):
+    await create_user(1)
+    for bad in ("javascript:alert(1)", "data:image/png;base64,AAAA", "https://cdn.test/" + "a" * 500):
+        response = await client.put("/api/v1/users/me", json={"profile_picture_url": bad}, headers=auth_headers(1))
+        assert response.status_code == 422
+
+    ok = await client.put("/api/v1/users/me", json={"profile_picture_url": "https://cdn.test/me.jpg"}, headers=auth_headers(1))
+    assert ok.json()["profile_picture_url"] == "https://cdn.test/me.jpg"
+    cleared = await client.put("/api/v1/users/me", json={"profile_picture_url": ""}, headers=auth_headers(1))
+    assert cleared.json()["profile_picture_url"] is None

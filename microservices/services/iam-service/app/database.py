@@ -5,16 +5,16 @@ from app.config import settings
 
 # Database connection options
 connect_args = {
-    "timeout": 60,
-    "command_timeout": 60,
+    "timeout": settings.db_timeout_seconds,
+    "command_timeout": settings.db_timeout_seconds,
     "statement_cache_size": 0,
 }
 
 engine = create_async_engine(
     settings.database_url,
     echo=False,
-    pool_size=5,
-    max_overflow=10,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
     pool_pre_ping=True,
     pool_recycle=300,
     connect_args=connect_args,

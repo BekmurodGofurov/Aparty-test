@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 IAM_DIR = Path(__file__).resolve().parent
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -19,7 +21,7 @@ class Settings(BaseSettings):
     redis_url: str
 
     # JWT access tokens
-    jwt_secret_key: str
+    jwt_secret_key: str = Field(min_length=MIN_JWT_SECRET_LENGTH)
     jwt_algorithm: str = "HS256"
     jwt_issuer: str = "aparty-iam"
     jwt_audience: str = "aparty-api"
@@ -47,6 +49,10 @@ class Settings(BaseSettings):
     # Root admin
     admin_username: str
     admin_password: str
+
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_timeout_seconds: int = 60
 
     cookie_secure: bool = False  # set COOKIE_SECURE=true behind HTTPS
     cors_origins: str

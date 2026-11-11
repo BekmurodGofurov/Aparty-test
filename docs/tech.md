@@ -3,10 +3,10 @@
 Aparty leverages a modern, high-performance technology stack designed for speed, scalability, and robust data management. Below is an overview of the current core technologies and their responsibilities within the platform.
 
 ## Backend 
-- **FastAPI**: The core high-performance web framework used to build the API. It is responsible for routing, handling HTTP requests, and serving AI integrations.
-- **PostgreSQL**: The primary relational database. It provides structured and reliable data storage for all core business domains, including users, listings, rentals, subscriptions, and payments.
+- **FastAPI**: The core high-performance web framework used to build the API. It is responsible for routing, handling HTTP requests, and publishing events.
+- **PostgreSQL**: The primary relational database. It provides structured and reliable data storage for all core business domains, including users, listings, bookings and notifications. Each service has its own database.
 - **Pydantic**: Utilized extensively for data validation and settings management. It enforces strict English API payloads and schemas, ensuring a robust contract between the frontend and backend.
-- **Redis**: An in-memory data store responsible for ETag caching, real-time analytics, and providing high-speed data access to reduce database load.
+- **Redis**: An in-memory data store responsible for login state, refresh sessions and rate limits.
 - **RabbitMQ (via aio-pika)**: The message broker powering internal asynchronous events. It manages automated workflows, background tasks, and inter-component communication reliably.
 
 ## Frontend

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import enum
 import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select, update
@@ -14,7 +16,18 @@ from sqlalchemy.orm import selectinload
 
 from app.clients.iam import PublicProfile, fetch_public_profiles
 from app.config import settings
-from app.constants import API_PREFIX, DEFAULT_LISTING_TITLE, DEFAULT_PAGE_SIZE, LISTING_CREATOR_ROLES, MAX_PAGE_SIZE, MAX_ROOMMATE_SPACES, ROOMMATE_CREATOR_ROLES
+from app.constants import (
+    AMENITY_KEYS,
+    API_PREFIX,
+    DEFAULT_LISTING_TITLE,
+    DEFAULT_PAGE_SIZE,
+    LISTING_CREATOR_ROLES,
+    MAX_IMAGE_URL_LENGTH,
+    MAX_LISTINGS_PER_USER_PAGE,
+    MAX_PAGE_SIZE,
+    MAX_ROOMMATE_SPACES,
+    ROOMMATE_CREATOR_ROLES,
+)
 from app.database import get_db
 from app.events import LISTING_CREATED, LISTING_UPDATED, publish_listing_event
 from app.mappers import (
@@ -37,7 +50,6 @@ from app.schemas import (
     ListingUpdate,
     RentalType,
     RoommateListingCreate,
-    UpgradeToPremiumResponse,
 )
 from app.security import CurrentUser, get_current_user_id, get_optional_user_id, require_roles
 from app.services.favorites import favorite_listing_ids
@@ -66,8 +78,6 @@ UPDATABLE_FIELDS = (
     "residents_female",
     "residents_children",
     "available_from",
-    "is_premium",
-    "premium_expires_at",
     "is_active",
 )
 
@@ -85,7 +95,25 @@ ROOMMATE_LOCKED_FIELDS = frozenset(
      "longitude", "rooms_count", "area_m2", "max_guests", "rental_type"}
 )
 
-AMENITY_FILTERS = ("wifi", "gas", "water", "tv", "air_conditioner", "washing_machine", "fridge", "kitchen", "move_in_ready", "has_contract", "near_metro", "near_university")
+MAX_BATCH_IDS = 100
+ALLOWED_IMAGE_URL_SCHEMES = ("http", "https")
+
+
+class OwnerRoleFilter(str, enum.Enum):
+    owner = "owner"
+    makler = "makler"
+    student = "student"
+
+
+def _escape_like(term: str) -> str:
+    """Treat %, _ and \\ typed by the user as plain characters in an ILIKE pattern."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _valid_image_url(value: Any) -> bool:
+    if not isinstance(value, str) or not value or len(value) > MAX_IMAGE_URL_LENGTH:
+        return False
+    return urlsplit(value).scheme in ALLOWED_IMAGE_URL_SCHEMES
 
 
 def _image_record_data(item: Any, index: int) -> dict[str, Any]:
@@ -102,9 +130,16 @@ def _image_record_data(item: Any, index: int) -> dict[str, Any]:
             detail="Each image must be a URL string or an object with image_url, url or display_url.",
         )
 
+    delete_url = item.get("delete_url")
+    if not _valid_image_url(image_url) or (delete_url is not None and not _valid_image_url(delete_url)):
+        raise HTTPException(
+            status_code=UNPROCESSABLE_STATUS,
+            detail=f"Image URLs must be http(s) links of at most {MAX_IMAGE_URL_LENGTH} characters.",
+        )
+
     return {
         "image_url": image_url,
-        "delete_url": item.get("delete_url"),
+        "delete_url": delete_url,
         "is_primary": bool(item.get("is_primary", index == 0)),
     }
 
@@ -285,7 +320,7 @@ async def search_listings(
     district: Optional[str] = None,
     target_gender: Optional[ListingTargetGender] = None,
     rental_type: Optional[RentalType] = None,
-    owner_role: Optional[str] = None,
+    owner_role: Optional[OwnerRoleFilter] = None,
     price_min: Optional[int] = Query(None, ge=0),
     price_max: Optional[int] = Query(None, ge=0),
     rooms_count: Optional[int] = Query(None, ge=1),
@@ -318,14 +353,14 @@ async def search_listings(
     ]
 
     if q and q.strip():
-        term = f"%{q.strip()}%"
+        term = f"%{_escape_like(q.strip())}%"
         filters.append(
             or_(
-                Listing.title.ilike(term),
-                Listing.description.ilike(term),
-                Listing.address.ilike(term),
-                Listing.district.ilike(term),
-                Listing.region.ilike(term),
+                Listing.title.ilike(term, escape="\\"),
+                Listing.description.ilike(term, escape="\\"),
+                Listing.address.ilike(term, escape="\\"),
+                Listing.district.ilike(term, escape="\\"),
+                Listing.region.ilike(term, escape="\\"),
             )
         )
     if region and region.strip():
@@ -339,12 +374,12 @@ async def search_listings(
             filters.append(Listing.property_type.in_(SHARED_PROPERTY_TYPES))
         else:
             filters.append(~Listing.property_type.in_(SHARED_PROPERTY_TYPES))
-    if owner_role == "makler":
+    if owner_role == OwnerRoleFilter.makler:
         filters.append(Listing.source == ListingSource.makler)
-    elif owner_role == "student":
+    elif owner_role == OwnerRoleFilter.student:
         filters.append(Listing.source.in_(STUDENT_SOURCES))
-    elif owner_role == "owner":
-        filters.append(Listing.source != ListingSource.makler)
+    elif owner_role == OwnerRoleFilter.owner:
+        filters.append(Listing.source == ListingSource.owner)
     if price_min is not None:
         filters.append(Listing.price >= price_min)
     if price_max is not None:
@@ -377,7 +412,7 @@ async def search_listings(
         "near_metro": near_metro,
         "near_university": near_university,
     }
-    for key in AMENITY_FILTERS:
+    for key in AMENITY_KEYS:
         if amenity_values[key] is not None:
             filters.append(Listing.amenities[key].as_boolean() == amenity_values[key])
 
@@ -387,7 +422,7 @@ async def search_listings(
         select(Listing)
         .options(selectinload(Listing.images))
         .where(*filters)
-        .order_by(Listing.is_premium.desc(), Listing.created_at.desc())
+        .order_by(Listing.created_at.desc())
         .offset((page - 1) * limit)
         .limit(limit)
     )
@@ -405,6 +440,8 @@ async def search_listings(
 
 @router.get("/me", response_model=list[ListingCard])
 async def get_my_listings(
+    limit: int = Query(MAX_LISTINGS_PER_USER_PAGE, ge=1, le=MAX_LISTINGS_PER_USER_PAGE),
+    offset: int = Query(0, ge=0),
     owner_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -413,6 +450,8 @@ async def get_my_listings(
         .options(selectinload(Listing.images))
         .where(Listing.owner_id == owner_id, Listing.status != ListingStatus.deleted)
         .order_by(Listing.created_at.desc())
+        .offset(offset)
+        .limit(limit)
     )
     listings = (await db.execute(stmt)).scalars().unique().all()
     profiles = await owner_profiles(listings)
@@ -436,10 +475,14 @@ async def get_batch_booking_info(
         raw_ids = [uuid.UUID(raw.strip()) for raw in ids.split(",") if raw.strip()]
     except ValueError:
         return []
-    if not raw_ids:
+    if not raw_ids or len(raw_ids) > MAX_BATCH_IDS:
         return []
 
-    stmt = select(Listing).options(selectinload(Listing.images)).where(Listing.id.in_(raw_ids))
+    stmt = (
+        select(Listing)
+        .options(selectinload(Listing.images))
+        .where(Listing.id.in_(raw_ids), Listing.status != ListingStatus.deleted)
+    )
     listings = (await db.execute(stmt)).scalars().unique().all()
 
     return [
@@ -492,9 +535,10 @@ async def get_listing(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Get a listing by id and count the view. A signed-in user also learns whether they saved it."""
-    await _load_listing(id, db)
-    await db.execute(update(Listing).where(Listing.id == id).values(views_count=Listing.views_count + 1))
-    await db.commit()
+    listing = await _load_listing(id, db)
+    if listing.owner_id != user_id:
+        await db.execute(update(Listing).where(Listing.id == id).values(views_count=Listing.views_count + 1))
+        await db.commit()
     listing = await _serialize(await _reload_listing(id, db))
     listing["is_favorite"] = bool(await favorite_listing_ids(db, user_id, [id]))
     return listing
@@ -509,6 +553,8 @@ async def update_listing(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Update a listing (owner only)."""
+    if payload.status == ListingStatus.deleted:
+        raise HTTPException(status_code=UNPROCESSABLE_STATUS, detail="Use DELETE to remove a listing.")
     listing = await _get_owned_listing(id, owner_id, db)
     if listing.parent_listing_id is not None:
         locked = ROOMMATE_LOCKED_FIELDS & payload.model_fields_set
@@ -562,26 +608,8 @@ async def activate_basic_listing(
     listing = await _get_owned_listing(id, owner_id, db)
     listing.status = ListingStatus.active
     listing.is_active = True
-    listing.is_premium = False
-    listing.premium_expires_at = None
     await db.commit()
     return ActivateListingResponse(message="Listing activated as basic")
-
-
-@router.post("/{id}/upgrade-to-premium", response_model=UpgradeToPremiumResponse)
-async def upgrade_to_premium(
-    id: uuid.UUID,
-    owner_id: int = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> UpgradeToPremiumResponse:
-    listing = await _get_owned_listing(id, owner_id, db)
-    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.premium_duration_days)
-    listing.status = ListingStatus.active
-    listing.is_active = True
-    listing.is_premium = True
-    listing.premium_expires_at = expires_at
-    await db.commit()
-    return UpgradeToPremiumResponse(message="Listing upgraded to premium", premium_expires_at=expires_at)
 
 
 @router.post("/{id}/mark-occupied", response_model=ActivateListingResponse)
@@ -606,6 +634,10 @@ async def mark_available(
     listing = await _get_owned_listing(id, owner_id, db)
     listing.status = ListingStatus.active
     listing.is_active = True
-    listing.available_spaces = max(1, listing.available_spaces, listing.max_guests or 1)
+    if listing.parent_listing_id is not None:
+        # A roommate ad offers a fixed number of places; the apartment's capacity says nothing about it.
+        listing.available_spaces = max(1, listing.available_spaces)
+    else:
+        listing.available_spaces = max(1, listing.available_spaces, listing.max_guests or 1)
     await db.commit()
     return ActivateListingResponse(message="Listing marked available")

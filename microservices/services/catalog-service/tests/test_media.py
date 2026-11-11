@@ -8,7 +8,10 @@ from tests.helpers import mock_outbound_http
 UPLOAD = "/api/v1/media/upload"
 
 
-def image_file(name="photo.png", content=b"fake-image-bytes", content_type="image/png"):
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"fake-image-bytes"
+
+
+def image_file(name="photo.png", content=PNG_BYTES, content_type="image/png"):
     return {"file": (name, content, content_type)}
 
 
@@ -32,8 +35,8 @@ async def test_upload_rejects_wrong_content_type(client):
 
 
 async def test_upload_rejects_oversized_file(client, monkeypatch, imgbb_key):
-    monkeypatch.setattr(settings, "max_upload_size_bytes", 10)
-    response = await client.post(UPLOAD, files=image_file(content=b"x" * 11), headers=auth_headers(1))
+    monkeypatch.setattr(settings, "max_upload_size_bytes", len(PNG_BYTES))
+    response = await client.post(UPLOAD, files=image_file(content=PNG_BYTES + b"x" * 11), headers=auth_headers(1))
     assert response.status_code == 413
 
 
@@ -61,4 +64,22 @@ async def test_upload_maps_provider_failure_to_502(client, monkeypatch, imgbb_ke
     assert (await client.post(UPLOAD, files=image_file(), headers=auth_headers(1))).status_code == 502
 
     mock_outbound_http(monkeypatch, lambda request: httpx.Response(200, json={"success": False}))
+    assert (await client.post(UPLOAD, files=image_file(), headers=auth_headers(1))).status_code == 502
+
+
+async def test_upload_rejects_non_image_content(client, imgbb_key):
+    response = await client.post(UPLOAD, files=image_file(content=b"<script>alert(1)</script>"), headers=auth_headers(1))
+    assert response.status_code == 400
+
+
+async def test_upload_rejects_riff_that_is_not_webp(client, imgbb_key):
+    response = await client.post(UPLOAD, files=image_file(content=b"RIFF....WAVEdata"), headers=auth_headers(1))
+    assert response.status_code == 400
+
+
+async def test_upload_maps_network_error_to_502(client, monkeypatch, imgbb_key):
+    def handler(request):
+        raise httpx.ConnectTimeout("timeout")
+
+    mock_outbound_http(monkeypatch, handler)
     assert (await client.post(UPLOAD, files=image_file(), headers=auth_headers(1))).status_code == 502

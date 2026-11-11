@@ -6,16 +6,16 @@ from app.constants import DEFAULT_LATITUDE, DEFAULT_LONGITUDE
 
 # Database connection options
 connect_args = {
-    "timeout": 60,
-    "command_timeout": 60,
+    "timeout": settings.db_timeout_seconds,
+    "command_timeout": settings.db_timeout_seconds,
     "statement_cache_size": 0,
 }
 
 engine = create_async_engine(
     settings.database_url,
     echo=False,
-    pool_size=5,
-    max_overflow=10,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
     pool_pre_ping=True,
     pool_recycle=300,
     connect_args=connect_args,
@@ -52,7 +52,7 @@ async def init_db() -> None:
         await conn.execute(text("""
             DO $$
             BEGIN
-                CREATE TYPE listing_source AS ENUM ('owner', 'makler', 'exiting_student');
+                CREATE TYPE listing_source AS ENUM ('owner', 'makler');
             EXCEPTION
                 WHEN duplicate_object THEN NULL;
             END $$;
@@ -78,8 +78,6 @@ async def init_db() -> None:
                 ADD COLUMN IF NOT EXISTS max_guests INTEGER NOT NULL DEFAULT 1,
                 ADD COLUMN IF NOT EXISTS available_spaces INTEGER NOT NULL DEFAULT 1,
                 ADD COLUMN IF NOT EXISTS amenities JSONB NOT NULL DEFAULT '{{}}'::jsonb,
-                ADD COLUMN IF NOT EXISTS is_premium BOOLEAN NOT NULL DEFAULT FALSE,
-                ADD COLUMN IF NOT EXISTS premium_expires_at TIMESTAMP WITH TIME ZONE,
                 ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE,
                 ADD COLUMN IF NOT EXISTS views_count INTEGER NOT NULL DEFAULT 0,
                 ADD COLUMN IF NOT EXISTS parent_listing_id UUID,
@@ -90,6 +88,8 @@ async def init_db() -> None:
                 ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP WITH TIME ZONE
         """))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_listings_parent_listing_id ON listings (parent_listing_id)"))
+        # Premium was removed from the MVP scope; the columns would otherwise stay NOT NULL without a default.
+        await conn.execute(text("ALTER TABLE listings DROP COLUMN IF EXISTS is_premium, DROP COLUMN IF EXISTS premium_expires_at"))
         # Earlier roommate design (booking-backed, owner permission), replaced by expiring ads.
         await conn.execute(text("DROP INDEX IF EXISTS uq_listings_active_tenancy"))
         await conn.execute(text(

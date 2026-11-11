@@ -6,9 +6,19 @@ import uuid
 import enum
 from datetime import date, datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.constants import DEFAULT_LATITUDE, DEFAULT_LONGITUDE, MAX_RESIDENTS_PER_GROUP, MAX_ROOMMATE_SPACES
+from app.constants import (
+    DEFAULT_LATITUDE,
+    DEFAULT_LONGITUDE,
+    MAX_AMENITIES,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_GUESTS,
+    MAX_LISTING_IMAGES,
+    MAX_RESIDENTS_PER_GROUP,
+    MAX_ROOMMATE_SPACES,
+    MAX_ROOMS,
+)
 from app.models import ListingSource, ListingStatus, ListingTargetGender
 
 
@@ -41,9 +51,27 @@ class ListingImageOut(BaseModel):
     is_primary: bool
 
 
-class ListingCreate(BaseModel):
+class _ListingInputChecks(BaseModel):
+    """Checks shared by the create and update payloads."""
+
+    @field_validator("amenities", check_fields=False)
+    @classmethod
+    def _limit_amenities(cls, value: Optional[dict]) -> Optional[dict]:
+        if value is not None and len(value) > MAX_AMENITIES:
+            raise ValueError(f"At most {MAX_AMENITIES} amenities are allowed.")
+        return value
+
+    @model_validator(mode="after")
+    def _floor_within_building(self):
+        floor, total = getattr(self, "floor", None), getattr(self, "total_floors", None)
+        if floor is not None and total is not None and floor > total:
+            raise ValueError("floor cannot be higher than total_floors.")
+        return self
+
+
+class ListingCreate(_ListingInputChecks):
     title: Optional[str] = Field(None, min_length=3, max_length=255)
-    description: Optional[str] = None
+    description: Optional[str] = Field(None, max_length=MAX_DESCRIPTION_LENGTH)
     price: float = Field(..., gt=0)
     region: Optional[str] = Field(None, max_length=100)
     district: Optional[str] = Field(None, max_length=100)
@@ -52,23 +80,22 @@ class ListingCreate(BaseModel):
     room_number: Optional[str] = Field(None, max_length=20)
     floor: Optional[int] = Field(None, ge=0)
     total_floors: Optional[int] = Field(None, ge=1)
-    latitude: float = DEFAULT_LATITUDE
-    longitude: float = DEFAULT_LONGITUDE
-    rooms_count: int = Field(1, ge=1)
+    latitude: float = Field(DEFAULT_LATITUDE, ge=-90.0, le=90.0)
+    longitude: float = Field(DEFAULT_LONGITUDE, ge=-180.0, le=180.0)
+    rooms_count: int = Field(1, ge=1, le=MAX_ROOMS)
     area_m2: Optional[int] = Field(None, ge=1)
     target_gender: ListingTargetGender = ListingTargetGender.mixed
     rental_type: RentalType = RentalType.full_unit
-    max_guests: int = Field(1, ge=1)
-    available_spaces: int = Field(1, ge=0)
+    max_guests: int = Field(1, ge=1, le=MAX_GUESTS)
+    available_spaces: int = Field(1, ge=0, le=MAX_GUESTS)
     amenities: dict = Field(default_factory=dict)
-    images: List[Any] = Field(default_factory=list)
-    is_premium: bool = False
+    images: List[Any] = Field(default_factory=list, max_length=MAX_LISTING_IMAGES)
     is_active: Optional[bool] = None
 
 
-class ListingUpdate(BaseModel):
+class ListingUpdate(_ListingInputChecks):
     title: Optional[str] = Field(None, min_length=3, max_length=255)
-    description: Optional[str] = None
+    description: Optional[str] = Field(None, max_length=MAX_DESCRIPTION_LENGTH)
     price: Optional[float] = Field(None, gt=0)
     status: Optional[ListingStatus] = None
     region: Optional[str] = Field(None, max_length=100)
@@ -78,22 +105,20 @@ class ListingUpdate(BaseModel):
     room_number: Optional[str] = Field(None, max_length=20)
     floor: Optional[int] = Field(None, ge=0)
     total_floors: Optional[int] = Field(None, ge=1)
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    rooms_count: Optional[int] = Field(None, ge=1)
+    latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    rooms_count: Optional[int] = Field(None, ge=1, le=MAX_ROOMS)
     area_m2: Optional[int] = Field(None, ge=1)
     target_gender: Optional[ListingTargetGender] = None
     rental_type: Optional[RentalType] = None
-    max_guests: Optional[int] = Field(None, ge=1)
-    available_spaces: Optional[int] = Field(None, ge=0)
+    max_guests: Optional[int] = Field(None, ge=1, le=MAX_GUESTS)
+    available_spaces: Optional[int] = Field(None, ge=0, le=MAX_GUESTS)
     amenities: Optional[dict] = None
-    images: Optional[List[Any]] = None
+    images: Optional[List[Any]] = Field(None, max_length=MAX_LISTING_IMAGES)
     residents_male: Optional[int] = Field(None, ge=0, le=MAX_RESIDENTS_PER_GROUP)
     residents_female: Optional[int] = Field(None, ge=0, le=MAX_RESIDENTS_PER_GROUP)
     residents_children: Optional[int] = Field(None, ge=0, le=MAX_RESIDENTS_PER_GROUP)
     available_from: Optional[date] = None
-    is_premium: Optional[bool] = None
-    premium_expires_at: Optional[datetime] = None
     is_active: Optional[bool] = None
 
 
@@ -122,8 +147,6 @@ class ListingOut(BaseModel):
     available_spaces: int = 1
     amenities: dict = Field(default_factory=dict)
     images: List[str] = Field(default_factory=list)
-    is_premium: bool = False
-    premium_expires_at: Optional[datetime] = None
     is_active: bool = True
     views_count: int = 0
     parent_listing_id: Optional[uuid.UUID] = None
@@ -167,10 +190,8 @@ class ListingCard(BaseModel):
     amenities: dict = Field(default_factory=dict)
     images: List[str] = Field(default_factory=list)
     description: Optional[str] = None
-    is_premium: bool = False
     is_active: bool = True
     views_count: int = 0
-    premium_expires_at: Optional[datetime] = None
     parent_listing_id: Optional[uuid.UUID] = None
     residents_male: Optional[int] = None
     residents_female: Optional[int] = None
@@ -211,12 +232,6 @@ class ActivateListingResponse(BaseModel):
     message: str = "Listing activated"
 
 
-class UpgradeToPremiumResponse(BaseModel):
-    success: bool = True
-    message: str = "Listing upgraded to premium"
-    premium_expires_at: datetime
-
-
 class ListingBookingInfo(BaseModel):
     """Listing data the Order Service needs to create and display a booking."""
 
@@ -236,7 +251,7 @@ class ListingBookingInfo(BaseModel):
     image_url: Optional[str] = None
 
 
-class RoommateListingCreate(BaseModel):
+class RoommateListingCreate(_ListingInputChecks):
     """A tenant looks for roommates. Location and photos come from the apartment."""
 
     residents_male: int = Field(0, ge=0, le=MAX_RESIDENTS_PER_GROUP)
@@ -247,5 +262,5 @@ class RoommateListingCreate(BaseModel):
     available_from: Optional[date] = Field(None, description="First day a newcomer can move in. Empty means anytime.")
     price: float = Field(..., gt=0)
     title: Optional[str] = Field(None, min_length=3, max_length=255)
-    description: Optional[str] = None
+    description: Optional[str] = Field(None, max_length=MAX_DESCRIPTION_LENGTH)
     amenities: Optional[dict] = None

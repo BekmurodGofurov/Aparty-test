@@ -220,7 +220,6 @@
     "any": "Barchasi",
     "results": "natija",
     "no_results": "natija yo'q",
-    "premium_top": "Premium har doim yuqorida",
     "nothing_found": "Hech narsa topilmadi",
     "nothing_found_desc": "Filtr sozlamalarini o'zgartiring yoki boshqa tuman tanlang",
     "clear_filter": "Filtrni tozalash",
@@ -245,7 +244,6 @@
   },
   "listing": {
     "loading": "Yuklanmoqda...",
-    "premium": "PREMIUM",
     "new": "Yangi",
     "per_month": "oy",
     "save": "Saqlash",

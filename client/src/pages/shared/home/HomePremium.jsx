@@ -245,7 +245,6 @@ export function HomePremium() {
                 location={`${listing.district || ''}, ${listing.region || ''}`}
                 price={listing.price}
                 rooms={listing.rooms_count}
-                isPremium={listing.is_premium}
                 isVerified={listing.owner_verified}
                 isFavorite={listing.is_favorite}
                 onClick={() => navigate(`/listing/${listing.id}`)}

@@ -14,7 +14,6 @@ export function PremiumListingCard({
   location,
   price,
   rooms,
-  isPremium = false,
   isVerified = false,
   isFavorite = false,
   onFavoriteToggle,
@@ -60,7 +59,6 @@ export function PremiumListingCard({
         </div>
 
         <div className="card-badges">
-          {isPremium && <Badge variant="premium">Premium</Badge>}
           {isVerified && <Badge variant="success">Tasdiqlangan</Badge>}
         </div>
 

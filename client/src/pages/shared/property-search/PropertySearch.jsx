@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, House, MapPinned, RotateCcw, Search, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowUpRight, House, MapPinned, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react'
 import ListingCard from '../../../components/ListingCard/ListingCard.jsx'
 import { FilterPanel } from '../../../components/search/FilterPanel'
 import { ListingCardSkeleton } from '../../../components/ui/ListingCardSkeleton.jsx'
@@ -260,7 +260,6 @@ export function PropertySearch() {
               <span className="search-result-icon"><House size={18} /></span>
               <p role="status">{loading ? t('search.experience.loading') : <><strong>{total}</strong> {t('search.results')}</>}</p>
             </div>
-            <span className="search-result-note"><ShieldCheck size={14} />{t('search.premium_top')}</span>
             <button type="button" className="filter-toggle-btn" onClick={() => setFilterOpen(true)} aria-haspopup="dialog" aria-expanded={filterOpen}>
               <SlidersHorizontal size={17} /><span>{t('search.filters')}</span>{activeFilterCount > 0 && <b>{activeFilterCount}</b>}
             </button>

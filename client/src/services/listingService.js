@@ -77,11 +77,6 @@ export const activateListingBasic = async (id) => {
   return data
 }
 
-export const upgradeListingToPremium = async (id) => {
-  const { data } = await api.post(`/listings/${id}/upgrade-to-premium`)
-  return data
-}
-
 export const markListingOccupied = async (id) => {
   const { data } = await api.post(`/listings/${id}/mark-occupied`)
   return data
@@ -89,10 +84,5 @@ export const markListingOccupied = async (id) => {
 
 export const markListingAvailable = async (id) => {
   const { data } = await api.post(`/listings/${id}/mark-available`)
-  return data
-}
-
-export const getAdminListings = async () => {
-  const { data } = await api.get('/admin/listings')
   return data
 }

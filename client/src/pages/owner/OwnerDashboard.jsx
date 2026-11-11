@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { useModalDialog } from '../../hooks/useModalDialog'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BadgeCheck,
   CalendarDays,
   CheckCircle2,
   Clock3,
-  Crown,
   Edit3,
   Eye,
   Trash2,
@@ -29,7 +26,6 @@ import {
   markListingAvailable,
   markListingOccupied,
   updateBookingStatus,
-  upgradeListingToPremium,
 } from '../../services/listingService'
 import { authService } from '../../services/authService'
 import { normalizeUser, userService } from '../../services/userService'
@@ -109,9 +105,6 @@ export function OwnerDashboard() {
   })
   const [loading, setLoading] = useState(!cachedProfile)
   const [activatingId, setActivatingId] = useState(null)
-  const [promoListing, setPromoListing] = useState(null)
-  const promoRef = useRef(null)
-  useModalDialog({ open: Boolean(promoListing), onClose: () => setPromoListing(null), dialogRef: promoRef, initialFocus: '.owner-promo-modal__cancel' })
   const [deletingId, setDeletingId] = useState(null)
 
   useEffect(() => {
@@ -166,26 +159,13 @@ export function OwnerDashboard() {
     return { activeAds, inactiveAds, occupied, monthlyRevenue }
   }, [listings, rentals])
 
-  const handleActivate = async (type) => {
-    if (!promoListing) return
-
+  const handleActivate = async (listing) => {
     try {
-      setActivatingId(promoListing.id)
-      if (type === 'premium') {
-        await upgradeListingToPremium(promoListing.id)
-      } else {
-        await activateListingBasic(promoListing.id)
-      }
-      setListings((prev) =>
-        prev.map((listing) =>
-          listing.id === promoListing.id
-            ? { ...listing, is_active: true, is_premium: type === 'premium' }
-            : listing
-        )
-      )
-      setPromoListing(null)
+      setActivatingId(listing.id)
+      await activateListingBasic(listing.id)
+      setListings((prev) => prev.map((item) => (item.id === listing.id ? { ...item, is_active: true } : item)))
     } catch (error) {
-      console.error('Error activating listing:', error)
+      window.alert(getErrorMessage(error, "E'lonni yangilab bo'lmadi."))
     } finally {
       setActivatingId(null)
     }
@@ -358,20 +338,10 @@ export function OwnerDashboard() {
                           <button
                             className="owner-primary-btn owner-primary-btn--compact"
                             disabled={activatingId === listing.id}
-                            onClick={() => setPromoListing(listing)}
+                            onClick={() => handleActivate(listing)}
                           >
                             <Megaphone size={16} />
                             {activatingId === listing.id ? 'Chiqarilmoqda...' : 'Reklamaga chiqarish'}
-                          </button>
-                        )}
-                        {isVisible && !isOccupied && (
-                          <button
-                            className="owner-icon-btn"
-                            disabled={activatingId === listing.id}
-                            onClick={() => setPromoListing(listing)}
-                          >
-                            <Megaphone size={16} />
-                            Reklamani o'zgartirish
                           </button>
                         )}
                         {!activeRental && (
@@ -495,47 +465,6 @@ export function OwnerDashboard() {
         </section>
       </div>
 
-      {promoListing && createPortal(
-        <div className="owner-promo-modal">
-          <div className="owner-promo-modal__backdrop" onClick={() => setPromoListing(null)} />
-          <div className="owner-promo-modal__card" ref={promoRef} role="dialog" aria-modal="true" aria-label="E’lonni faollashtirish" tabIndex={-1}>
-            <p className="owner-eyebrow">Reklama turi</p>
-            <h2>{getListingTitle(promoListing)}</h2>
-            <p className="owner-promo-modal__copy">
-              E'lonni oddiy ro'yxatda chiqarasizmi yoki premium sifatida yuqoriroqda ko'rsatamizmi?
-            </p>
-
-            <div className="owner-promo-options">
-              <button
-                type="button"
-                className="owner-promo-option"
-                disabled={activatingId === promoListing.id}
-                onClick={() => handleActivate('basic')}
-              >
-                <Megaphone size={22} />
-                <span>Oddiy reklama</span>
-                <strong className="owner-promo-price">$9</strong>
-                <small>30 kun standart ko'rinish, basic statistika va tezroq moderatsiya.</small>
-              </button>
-              <button
-                type="button"
-                className="owner-promo-option owner-promo-option--premium"
-                disabled={activatingId === promoListing.id}
-                onClick={() => handleActivate('premium')}
-              >
-                <Crown size={22} />
-                <span>Premium reklama</span>
-                <strong className="owner-promo-price">$49</strong>
-                <small>Boosted visibility, AI matching, yuqori joylashuv va premium support.</small>
-              </button>
-            </div>
-
-            <button className="owner-secondary-btn owner-promo-modal__cancel" onClick={() => setPromoListing(null)}>
-              Bekor qilish
-            </button>
-          </div>
-        </div>, document.body,
-      )}
     </main>
   )
 }

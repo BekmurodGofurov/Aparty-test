@@ -4,7 +4,6 @@ import {
   BadgeCheck,
   Building2,
   CheckCircle2,
-  Crown,
   Edit3,
   Eye,
   Home,
@@ -26,7 +25,6 @@ import {
   markListingAvailable,
   markListingOccupied,
   updateBookingStatus,
-  upgradeListingToPremium,
 } from '../../services/listingService'
 import { authService } from '../../services/authService'
 import { normalizeUser, userService } from '../../services/userService'
@@ -50,7 +48,6 @@ const getListingRooms = (listing = {}) => listing.rooms_count ?? 0
 const getListingSpaces = (listing = {}) => listing.available_spaces ?? 0
 const getListingPrice = (listing = {}) => listing.price ?? 0
 const isListingActive = (listing = {}) => Boolean(listing.is_active)
-const isListingPremium = (listing = {}) => Boolean(listing.is_premium)
 
 export function MaklerDashboard() {
   const navigate = useNavigate()
@@ -107,10 +104,9 @@ export function MaklerDashboard() {
   const stats = useMemo(() => {
     const activeAds = listings.filter((listing) => isListingActive(listing)).length
     const inactiveAds = listings.filter((listing) => !isListingActive(listing)).length
-    const premiumAds = listings.filter((listing) => isListingPremium(listing)).length
     const totalValue = listings.reduce((sum, listing) => sum + Number(getListingPrice(listing) || 0), 0)
 
-    return { activeAds, inactiveAds, premiumAds, totalValue }
+    return { activeAds, inactiveAds, totalValue }
   }, [listings])
 
   const handleLogout = async () => {
@@ -142,21 +138,11 @@ export function MaklerDashboard() {
     }
   }
 
-  const handleActivateListing = async (listing, premium = false) => {
+  const handleActivateListing = async (listing) => {
     try {
       setActivatingId(listing.id)
-      if (premium) {
-        await upgradeListingToPremium(listing.id)
-      } else {
-        await activateListingBasic(listing.id)
-      }
-      setListings((prev) =>
-        prev.map((item) =>
-          item.id === listing.id
-            ? { ...item, is_active: true, is_premium: premium || isListingPremium(item) }
-            : item
-        )
-      )
+      await activateListingBasic(listing.id)
+      setListings((prev) => prev.map((item) => (item.id === listing.id ? { ...item, is_active: true } : item)))
     } catch (error) {
       window.alert(getErrorMessage(error, "E'lonni yangilab bo'lmadi."))
     } finally {
@@ -232,11 +218,6 @@ export function MaklerDashboard() {
             <strong>{stats.activeAds}</strong>
           </div>
           <div className="broker-stat-card">
-            <Crown size={22} />
-            <span>Premium</span>
-            <strong>{stats.premiumAds}</strong>
-          </div>
-          <div className="broker-stat-card">
             <Home size={22} />
             <span>Portfel qiymati</span>
             <strong>${stats.totalValue}</strong>
@@ -266,7 +247,6 @@ export function MaklerDashboard() {
                   const listingImages = getListingImages(listing)
                   const isOccupied = Number(getListingSpaces(listing)) === 0
                   const listingActive = isListingActive(listing)
-                  const listingPremium = isListingPremium(listing)
                   return (
                   <article className="broker-listing-card" key={listing.id}>
                     <div className="broker-listing-card__main">
@@ -286,7 +266,6 @@ export function MaklerDashboard() {
                           <span className={`broker-status broker-status--${isOccupied ? 'occupied' : listingActive ? 'active' : 'inactive'}`}>
                             {isOccupied ? 'Band' : listingActive ? 'Active' : 'Deactive'}
                           </span>
-                          {listingPremium && <span className="broker-status broker-status--premium">Premium</span>}
                         </div>
                       </div>
                     </div>
@@ -296,20 +275,10 @@ export function MaklerDashboard() {
                         <button
                           className="broker-primary-btn broker-primary-btn--compact"
                           disabled={activatingId === listing.id}
-                          onClick={() => handleActivateListing(listing, false)}
+                          onClick={() => handleActivateListing(listing)}
                         >
                           <Megaphone size={16} />
                           {activatingId === listing.id ? 'Chiqarilmoqda...' : 'Reklamaga chiqarish'}
-                        </button>
-                      )}
-                      {listingActive && !listingPremium && !isOccupied && (
-                        <button
-                          className="broker-icon-btn"
-                          disabled={activatingId === listing.id}
-                          onClick={() => handleActivateListing(listing, true)}
-                        >
-                          <Crown size={16} />
-                          Premium qilish
                         </button>
                       )}
                       <button className="broker-icon-btn" onClick={() => handleListingOccupancy(listing, !isOccupied)}>

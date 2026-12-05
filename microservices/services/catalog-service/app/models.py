@@ -31,7 +31,6 @@ class ListingTargetGender(str, enum.Enum):
 class ListingSource(str, enum.Enum):
     owner = "owner"
     makler = "makler"
-    exiting_student = "exiting_student"
     roommate = "roommate"
 
 
@@ -39,7 +38,7 @@ class Listing(Base):
     __tablename__ = "listings"
     __table_args__ = (
         Index("ix_listings_search_composite", "status", "is_active", "region", "district", "price"),
-        Index("ix_listings_ordering", "is_premium", "created_at"),
+        Index("ix_listings_created_at", "created_at"),
         Index("ix_listings_geo", "latitude", "longitude"),
     )
 
@@ -84,8 +83,6 @@ class Listing(Base):
     max_guests: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     available_spaces: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     amenities: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
-    is_premium: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
-    premium_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Roommate ads only: the apartment they belong to, who lives there now, and when the ad stops showing.

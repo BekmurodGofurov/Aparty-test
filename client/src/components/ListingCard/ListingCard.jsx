@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Armchair, BadgeCheck, ChefHat, Droplets, Flame, Heart, Home, MapPin, Phone, Refrigerator, Send, Snowflake, Sparkles, Tv, Users, WashingMachine, Wifi, Zap } from 'lucide-react'
+import { Armchair, BadgeCheck, ChefHat, Droplets, Flame, Heart, Home, MapPin, Phone, Refrigerator, Send, Snowflake, Tv, Users, WashingMachine, Wifi, Zap } from 'lucide-react'
 import { favoritesService } from '../../services/favoritesService'
 import { useAuthStore } from '../../store/authStore'
 import { FallbackImage } from '../ui/FallbackImage'
@@ -39,12 +39,11 @@ export default function ListingCard({ listing }) {
   }
 
   return (
-    <article className={'listing-card-liquid' + (listing.is_premium ? ' is-premium' : '')}>
+    <article className="listing-card-liquid">
       <div className="card-media">
         <Link to={detailLink} className="card-image-link" aria-label={title}><FallbackImage src={listing.images?.[0]} alt={title} loading="lazy" decoding="async" /></Link>
         <div className="media-vignette" aria-hidden="true" />
         <div className="media-top">
-          {listing.is_premium && <span className="premium-chip"><Sparkles size={12} />{t('listing.premium')}</span>}
           <button type="button" className={'save-orb' + (saved ? ' saved' : '')} onClick={handleSave} disabled={saving || !accessToken} aria-label={t('listing.save')} aria-pressed={saved} title={!accessToken ? t('auth.login_title') : t('listing.save')}><Heart size={16} fill={saved ? 'currentColor' : 'none'} /></button>
         </div>
         <div className="price-glass"><span className="price-value">{'$'}{listing.price}</span><span className="price-unit">{t('card.per_month')}</span></div>

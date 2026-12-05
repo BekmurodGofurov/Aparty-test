@@ -100,3 +100,10 @@ async def test_admin_failures_reset_after_success(client, monkeypatch):
     assert (await client.post(ADMIN_LOGIN, json=good)).status_code == 200
     for _ in range(2):
         assert (await client.post(ADMIN_LOGIN, json=bad)).status_code == 401
+
+
+async def test_refresh_cookie_is_limited_to_the_auth_endpoints(client, telegram):
+    login = await login_with_telegram(client, telegram)
+    set_cookie = [value for name, value in login.headers.multi_items() if name == "set-cookie" and "refresh_token=" in value]
+    assert set_cookie and "Path=/api/v1/auth" in set_cookie[0]
+    assert "HttpOnly" in set_cookie[0]

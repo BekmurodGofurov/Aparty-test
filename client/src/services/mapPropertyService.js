@@ -6,7 +6,6 @@ export const MAP_LISTING_LIMIT = 100
 
 const toBadgeList = (listing) => {
   const badges = []
-  if (listing.is_premium) badges.push('Premium')
   if (listing.owner_verified) badges.push('Verified')
   return badges.length ? badges : ['Active']
 }
@@ -59,5 +58,5 @@ export function toMapProperties(listings, userLocation = DEFAULT_LISTING_LOCATIO
   return listings
     .map(listing => normalizeListing(listing, userLocation))
     .filter(Boolean)
-    .sort((a, b) => Number(b.badges.includes('Premium')) - Number(a.badges.includes('Premium')) || a.distanceKm - b.distanceKm)
+    .sort((a, b) => a.distanceKm - b.distanceKm)
 }

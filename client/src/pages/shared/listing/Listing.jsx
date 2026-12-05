@@ -25,7 +25,6 @@ import {
   ShieldCheck,
   Share2,
   Snowflake,
-  Sparkles,
   Tv,
   Users,
   WashingMachine,
@@ -220,9 +219,6 @@ export function Listing() {
 
                 <div className="gallery-topbar">
                   <div className="hero-chips">
-                    {listing.is_premium && (
-                      <span className="hero-chip premium"><Sparkles size={13} /> {t('listing.premium')}</span>
-                    )}
                   </div>
                   <div className="hero-actions">
                     {isOwnerOfListing && (

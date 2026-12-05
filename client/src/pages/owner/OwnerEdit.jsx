@@ -120,7 +120,6 @@ const normalizeListing = (listing = {}) => ({
   target_gender: listing.target_gender || 'mixed',
   amenities: listing.amenities || {},
   is_active: Boolean(listing.is_active),
-  is_premium: Boolean(listing.is_premium),
 })
 
 export function OwnerEdit() {
@@ -304,7 +303,7 @@ export function OwnerEdit() {
             <p className="owner-create__eyebrow">{panelLabel}</p>
             <h1>E'lonni tahrirlash</h1>
             <div className="owner-create__status">
-              {form.is_active ? 'Faol' : 'Nofaol'} {form.is_premium ? 'Premium' : 'Oddiy'}
+              {form.is_active ? 'Faol' : 'Nofaol'}
             </div>
           </div>
         </section>

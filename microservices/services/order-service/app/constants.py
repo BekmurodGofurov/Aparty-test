@@ -11,3 +11,6 @@ EVENT_BOOKING_CREATED = "booking.created"
 EVENT_BOOKING_UPDATED = "booking.updated"
 
 RENTAL_TYPE_SHARED_ROOM = "shared_room"
+
+# Listing prices are monthly; a booking is charged per night on a 30-day month.
+DAYS_PER_PRICE_MONTH = 30

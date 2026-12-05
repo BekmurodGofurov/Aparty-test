@@ -257,7 +257,6 @@ export function OwnerCreate() {
         target_gender: form.target_gender,
         amenities: form.amenities,
         description: form.description || null,
-        is_premium: false,
       }
       await createListing(payload)
       navigate('/owner')

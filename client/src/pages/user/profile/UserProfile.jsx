@@ -293,7 +293,6 @@ export function UserProfile() {
                     <div className="session-body">
                       <div className="top">
                         <span className="device-name">{getListingTitle(listing)}</span>
-                        {listing.is_premium && <span className="status-badge">Premium</span>}
                       </div>
                       <div className="meta">
                         <span>{listing.rooms_count} xona</span>

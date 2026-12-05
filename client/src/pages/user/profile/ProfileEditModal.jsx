@@ -40,7 +40,7 @@ export function ProfileEditModal({ isOpen, onClose, userData, onUpdate }) {
     setLoading(true)
     setError('')
     try {
-      applyUpdate(await userService.updateProfile({ ism: name.trim() }))
+      applyUpdate(await userService.updateProfile({ full_name: name.trim() }))
       onClose()
     } catch (err) {
       setError(getErrorMessage(err, 'Xatolik yuz berdi'))
@@ -56,7 +56,7 @@ export function ProfileEditModal({ isOpen, onClose, userData, onUpdate }) {
     setError('')
     try {
       const { url } = await uploadService.uploadImage(file)
-      applyUpdate(await userService.updateProfile({ rasm_url: url }))
+      applyUpdate(await userService.updateProfile({ profile_picture_url: url }))
     } catch (err) {
       setError(getErrorMessage(err, 'Rasm yuklashda xatolik yuz berdi'))
     } finally {

@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -18,7 +20,7 @@ class Settings(BaseSettings):
     service_name: str = "catalog-service"
     database_url: str
     rabbitmq_url: str
-    jwt_secret_key: str
+    jwt_secret_key: str = Field(min_length=MIN_JWT_SECRET_LENGTH)
     jwt_algorithm: str = "HS256"
     jwt_issuer: str = "aparty-iam"
     jwt_audience: str = "aparty-api"
@@ -28,8 +30,11 @@ class Settings(BaseSettings):
     imgbb_upload_url: str = "https://api.imgbb.com/1/upload"
     max_upload_size_bytes: int = 5 * 1024 * 1024
     cors_origins: str
-    premium_duration_days: int = 30
+    imgbb_upload_timeout_seconds: float = 30.0
     roommate_listing_days: int = 30
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_timeout_seconds: int = 60
 
     @property
     def cors_origins_list(self) -> list[str]:

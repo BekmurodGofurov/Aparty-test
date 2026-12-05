@@ -44,9 +44,8 @@ export const api = axios.create({
   baseURL: apiBaseUrl,
   withCredentials: true,
   timeout: 15000,
-  headers: {
-    'ngrok-skip-browser-warning': 'true',
-  },
+  // Only a development tunnel (ngrok) needs this header; sending it in production just forces extra preflight requests.
+  headers: import.meta.env.DEV ? { 'ngrok-skip-browser-warning': 'true' } : {},
 })
 
 const networkAdapter = axios.getAdapter(api.defaults.adapter)

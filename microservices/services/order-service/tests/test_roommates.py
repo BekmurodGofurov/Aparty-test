@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from tests.conftest import GUEST_ID, OWNER_ID, auth_headers, in_days
+from tests.conftest import GUEST_ID, OWNER_ID, auth_headers, in_days, start_today
 
 BASE = "/api/v1/bookings"
 TENANT = GUEST_ID  # the student who rents the apartment and looks for roommates
@@ -18,6 +18,7 @@ async def apartment(client, catalog, create_booking):
     confirmed = await client.patch(f"{BASE}/{tenancy['id']}/status", json={"status": "confirmed"},
                                    headers=auth_headers(OWNER_ID))
     assert confirmed.status_code == 200
+    await start_today(tenancy["id"])
     roommate_listing = catalog.add(
         owner_id=TENANT, parent_listing_id=apartment_id, rental_type="shared_room", available_spaces=2
     )
@@ -35,6 +36,7 @@ async def add_resident(client, catalog, create_booking, apartment_id, user_id=CO
     """A second confirmed tenant of the same apartment, with dates that do not clash with TENANT's."""
     booking = await create_booking(apartment_id, guest_id=user_id, start=61, end=90)
     await client.patch(f"{BASE}/{booking['id']}/status", json={"status": "confirmed"}, headers=auth_headers(OWNER_ID))
+    await start_today(booking["id"])
     return booking
 
 
@@ -99,6 +101,7 @@ async def test_co_tenant_cannot_cancel_an_accepted_roommate(client, catalog, cre
 async def test_accepted_roommates_become_residents_who_can_answer_next_requests(client, apartment):
     first = (await request_spot(client, apartment["roommate_listing"], NEWCOMER)).json()
     await client.patch(f"{BASE}/{first['id']}/status", json={"status": "confirmed"}, headers=auth_headers(TENANT))
+    await start_today(first["id"])
 
     second = (await request_spot(client, apartment["roommate_listing"], 50)).json()
     seen = await client.get(f"{BASE}/incoming", headers=auth_headers(NEWCOMER))
@@ -236,3 +239,14 @@ async def test_events_name_the_actor_and_who_can_answer(client, catalog, create_
 async def test_events_for_an_ordinary_booking_list_only_the_owner(create_booking, catalog, published_events):
     await create_booking(catalog.add())
     assert published_events[-1][1]["approver_ids"] == [OWNER_ID]
+
+
+async def test_accepted_roommate_is_not_a_resident_before_moving_in(client, apartment):
+    first = (await request_spot(client, apartment["roommate_listing"], NEWCOMER)).json()
+    await client.patch(f"{BASE}/{first['id']}/status", json={"status": "confirmed"}, headers=auth_headers(TENANT))
+
+    second = (await request_spot(client, apartment["roommate_listing"], 50, start=11, end=14)).json()
+    assert (await client.get(f"{BASE}/incoming", headers=auth_headers(NEWCOMER))).json() == []
+    answered = await client.patch(f"{BASE}/{second['id']}/status", json={"status": "confirmed"},
+                                  headers=auth_headers(NEWCOMER))
+    assert answered.status_code == 403

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit, sessions, telegram_oidc
 from app.config import settings
-from app.constants import ADMIN_SUBJECT, LOGIN_STATE_COOKIE, REFRESH_COOKIE
+from app.constants import ADMIN_SUBJECT, AUTH_COOKIE_PATH, LOGIN_STATE_COOKIE, REFRESH_COOKIE
 from app.database import get_db
 from app.models import User, UserRole
 from app.redis_client import get_redis
@@ -37,7 +37,7 @@ RATE_WINDOW_SECONDS = 60
 
 
 def _cookie_options() -> dict:
-    return {"httponly": True, "secure": settings.cookie_secure, "samesite": "lax"}
+    return {"httponly": True, "secure": settings.cookie_secure, "samesite": "lax", "path": AUTH_COOKIE_PATH}
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
